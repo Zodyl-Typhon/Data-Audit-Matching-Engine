@@ -113,14 +113,14 @@ If all candidates are low-confidence, the engine automatically "promotes" the 1s
 (Highest) candidate to Medium Confidence (Manual Review).
 
 This forces a human auditor to verify the best available option instead 
-of automatically reject the whole data.
+of automatically rejecting the whole data.
 
 e) Mathematical Logic: Why the 5-3-1 System?
 
 Instead of a linear 3-2-1 system, the 5-3-1 weighting creates a "Quality Gap":
 
-A match in Tier 1 (Company + Country = 10 pts) is mathematically impossible to beat by
-matching all Tier 2 and Tier 3 attributes combined.
+A match in Tier 1 (Company + Country = 10 pts) should impossible to beat by
+matching Tier 2 and Tier 3 attributes.
 
 This creates a clear separation in the Total Score, making the Match_Rating 
 (Highest to Lowest) statistically significant for automated decision-making.
