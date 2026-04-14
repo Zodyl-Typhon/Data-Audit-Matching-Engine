@@ -28,12 +28,18 @@ def get_fuzzy_points_refined(val1, val2):
     if ratio >= 30: return 1
     return 0
 
+def get_best_name_score(input_name, row):
+    candidates = [row.get('company_name', '')]
+    legal = str(row.get('company_legal_name', ''))
+    commercial = str(row.get('company_commercial_name', ''))
+    if legal: canddates += legal.split('  |  ')
+    if commercial: candidates += commercial.split('  |  ')
+    return max(get_fuzzy_points_refined(input_name, c) for c in candidates)
 
 def exact_match_points(val1, val2, points):
     v1, v2 = clean_hard(val1), clean_hard(val2)
     if not v1 or not v2: return 0
     return points if (v1 in v2 or v2 in v1) else 0
-
 
 try:
     print("🚀 Running Audit Engine with Advanced Tie-Breaking Logic...")
@@ -41,7 +47,7 @@ try:
     df.columns = [c.lower().strip() for c in df.columns]
 
     # --- 1. CALCULATE SCORES ---
-    df['p_company'] = df.apply(lambda r: get_fuzzy_points_refined(r.get('input_company_name'), r.get('company_name')),
+    df['p_company'] = df.apply(lambda r: get_best_name_score(r.get('input_company_name'), r),
                                axis=1)
     df['p_country'] = df.apply(lambda r: exact_match_points(r.get('input_main_country'), r.get('main_country'), 5),
                                axis=1)
@@ -63,6 +69,18 @@ try:
     df['p_street'] = df.apply(lambda r: exact_match_points(r.get('input_main_street'), r.get('main_street'), 1), axis=1)
     df['p_street_no'] = df.apply(
         lambda r: exact_match_points(r.get('input_main_street_number'), r.get('main_street_number'), 1), axis=1)
+
+    def build_qc_flags(row):
+        flags = []
+        if pd.isna(row.get('revenue')): flags.append('No Revenue')
+        if row.get('revenue_type') == 'modelled': flags.append('Revenue Estimated')
+        if pd.isna(row.get('employee_count')): flags.append('No Headcount')
+        if pd.isna(row.get('website_url')): flags.append('No Website')
+        if not pd.isna(row.get('year_founded')) and row['year_founded'] < 1900:
+            flags.append('Check Year Founded')
+        return ' . '.join(flags) if flags else '✓ Clean'
+
+    df['QC_Flags'] = df.apply(build_qc_flags, axis=1)
 
     scoring_cols = ['p_company', 'p_country', 'p_region', 'p_city', 'p_industry', 'p_postcode', 'p_street',
                     'p_street_no']
@@ -105,7 +123,7 @@ try:
     df.loc[mask_upgrade, 'Audit_Status'] = "Medium Confidence (Manual Review)"
 
     # --- 5. EXCEL GENERATION ---
-    cols_audit = ['input_row_key', 'Audit_Status', 'Match_Rating', 'total_score'] + scoring_cols
+    cols_audit = ['input_row_key', 'Audit_Status', 'Match_Rating', 'total_score'] + scoring_cols + ['QC_Flags']
     cols_rest = [c for c in df.columns if c not in cols_audit + ['rank_idx']]
     df_final = df[cols_audit + cols_rest]
 
@@ -134,6 +152,17 @@ try:
     worksheet.set_column('E:F', None, f_blue1)
     worksheet.set_column('G:I', None, f_blue2)
     worksheet.set_column('J:L', None, f_grey)
+
+    summary_data = {
+        'Metric': ['Total Rows Processed', 'Auto-Accept', 'Manual Review', 'Rejected/Low Confidence'],
+        'Count': [
+            len(df[df['Match_Rating'] == '1.Highest']),
+            len(df[df['Audit_Status'].str.contains('Auto-Accept')]),
+            len(df[df['Audit_Status'].str.contains('Review')]),
+            len(df[df['Audit_Status'].str.contains('Reject|Low Confidence')]),
+        ]
+    }
+    pd.DataFrame(summary_data).to_excel(writer, index=False, sheet_name='Summary')
 
     writer.close()
     print(f"✅ Audit Complete with Smart Sorting: {output_file}")
